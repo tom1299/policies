@@ -2,7 +2,6 @@
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
 metadata:
-  creationTimestamp: null
   name: require-probes
 spec:
   steps:
@@ -33,4 +32,9 @@ spec:
         - check:
             ($error != null): true
         file: bad-podcontrollers.yaml
+    - apply:
+        expect:
+        - check:
+            ($error != null): true
+        file: bad-pod-sidecar.yaml
 

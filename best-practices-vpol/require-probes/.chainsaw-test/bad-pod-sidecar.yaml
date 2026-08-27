@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: badpod04
+  labels:
+    app: myapp
+spec:
+  containers:
+  - name: busybox
+    image: ghcr.io/kyverno/test-busybox:1.35
+    livenessProbe:
+      tcpSocket:
+        port: 7070
+      periodSeconds: 20
+  initContainers:
+  - name: sidecar
+    restartPolicy: Always
+    image: ghcr.io/kyverno/test-busybox:1.35

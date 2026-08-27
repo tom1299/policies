@@ -12,7 +12,7 @@ metadata:
       deployments, restarts, and upgrades. Liveness probes help the kubelet determine
       when to restart containers, while readiness probes help Services and Deployments
       determine when Pods are ready to receive traffic. Startup probes provide additional
-      control during container startup. This policy validates that all containers have
+      control during container startup. This policy validates that all regular containers have
       at least one of livenessProbe, readinessProbe, or startupProbe defined.      
     policies.kyverno.io/minversion: "1.14.0"
 spec:
@@ -35,18 +35,34 @@ spec:
       resources: ["jobs", "cronjobs"]
       operations: ["CREATE", "UPDATE"]
   variables:
-  - name: allContainers
+  - name: pod
     expression: >-
-      has(object.spec.containers) ? 
-        object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([]) : 
-        object.spec.template.spec.containers + object.spec.template.spec.?initContainers.orValue([]) + object.spec.template.spec.?ephemeralContainers.orValue([])      
+      has(object.spec.jobTemplate) ? object.spec.jobTemplate.spec.template.spec:
+          has(object.spec.template) ?
+              object.spec.template.spec : object.spec
+  - name: applicationContainers
+    expression: >-
+        variables.pod.containers
+  - name: sidecarContainers
+    expression: >-
+      has(variables.pod.initContainers) ? 
+        variables.pod.initContainers.filter(container, container.restartPolicy == 'Always').orValue([]) : []
   validations:
   - expression: >-
-      variables.allContainers.all(container, 
+      variables.applicationContainers.all(container, 
         has(container.livenessProbe) || has(container.readinessProbe) || has(container.startupProbe)
       )      
     messageExpression: >-
-      'All containers must have at least one probe (livenessProbe, readinessProbe, or startupProbe) defined. Missing probes in containers: ' + 
-      variables.allContainers.filter(container, 
+      'All regular application containers must have at least one probe (livenessProbe, readinessProbe, or startupProbe) defined. Missing probes in containers: ' + 
+      variables.applicationContainers.filter(container, 
         !(has(container.livenessProbe) || has(container.readinessProbe) || has(container.startupProbe))
-      ).map(container, container.name).join(', ')  
+      ).map(container, container.name).join(', ')
+  - expression: >-
+      variables.sidecarContainers.all(container, 
+        has(container.livenessProbe) || has(container.readinessProbe) || has(container.startupProbe)
+      )
+    messageExpression: >-
+      'All sidecar containers must have at least one probe (livenessProbe, readinessProbe, or startupProbe) defined. Missing probes in containers: ' + 
+      variables.sidecarContainers.filter(container, 
+        !(has(container.livenessProbe) || has(container.readinessProbe) || has(container.startupProbe))
+      ).map(container, container.name).join(', ')
